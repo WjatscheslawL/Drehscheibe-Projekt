@@ -1,0 +1,82 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+---
+<AdminLayout title="Übersicht" active="uebersicht">
+  <div class="admin-head">
+    <h1>Hallo, <span data-admin-name></span></h1>
+    <div class="buy-row">
+      <a class="btn" href="/admin/artikel/neu/">Neuer Artikel</a>
+      <a class="btn btn--ghost" href="/admin/newsletter/">Newsletter schreiben</a>
+    </div>
+  </div>
+
+  <dl class="stats" aria-live="polite">
+    <div class="stat stat--primary"><dt>Newsletter-Abonnenten</dt><dd data-stat="subscribers">…</dd><span class="stat-note" data-stat-note="subscribers"></span></div>
+    <div class="stat"><dt>Kundenkonten</dt><dd data-stat="customers">…</dd></div>
+    <div class="stat"><dt>Veröffentlichte Artikel</dt><dd data-stat="newsPublished">…</dd></div>
+    <div class="stat"><dt>Entwürfe</dt><dd data-stat="newsDrafts">…</dd></div>
+    <div class="stat"><dt>Produkte im Shop</dt><dd data-stat="productsActive">…</dd></div>
+  </dl>
+
+  <div class="panels">
+    <section class="panel" aria-labelledby="neu-titel">
+      <h2 id="neu-titel">Neueste Anmeldungen</h2>
+      <div data-recent><p class="muted">Wird geladen …</p></div>
+    </section>
+    <section class="panel" aria-labelledby="kamp-titel">
+      <h2 id="kamp-titel">Zuletzt verschickt</h2>
+      <div data-campaigns><p class="muted">Wird geladen …</p></div>
+    </section>
+  </div>
+</AdminLayout>
+
+<script>
+  import { getFirestoreStats, getNewsletterOverview, isDemo, requireAdmin } from '../../lib/admin';
+  import { escapeHtml, formatDate } from '../../lib/format';
+
+  const nf = new Intl.NumberFormat('de-DE');
+  const setStat = (key: string, value: string, error = false) => {
+    const el = document.querySelector<HTMLElement>(`[data-stat="${key}"]`)!;
+    el.textContent = value;
+    el.classList.toggle('is-error', error);
+  };
+  const date = (iso: string | null) => (iso ? formatDate(new Date(iso)) : '–');
+
+  requireAdmin().then(() => {
+  getFirestoreStats()
+    .then((s) => Object.entries(s).forEach(([k, v]) => setStat(k, nf.format(v))))
+    .catch((err) => {
+      console.error(err);
+      ['customers', 'newsPublished', 'newsDrafts', 'productsActive'].forEach((k) => setStat(k, 'nicht verfügbar', true));
+    });
+
+  getNewsletterOverview()
+    .then((o) => {
+      setStat('subscribers', nf.format(o.subscribers));
+      const note = document.querySelector<HTMLElement>('[data-stat-note="subscribers"]')!;
+      note.textContent = o.subscribers > o.dailyLimit
+        ? `Mehr als ${o.dailyLimit} – ein Versand dauert mehrere Tage (Gratis-Tarif).`
+        : isDemo ? 'Anmeldungen in diesem Browser (Demo)' : 'bestätigt per Double-Opt-In';
+
+      const recent = document.querySelector<HTMLElement>('[data-recent]')!;
+      recent.innerHTML = !o.recentSubscribers
+        ? '<p class="state state--error">Liste konnte nicht geladen werden.</p>'
+        : o.recentSubscribers.length
+          ? `<ul class="rows">${o.recentSubscribers.map((s) => `<li><span>${escapeHtml(s.email)}${s.unsubscribed ? ' <span class="badge badge--draft">abgemeldet</span>' : ''}</span><span class="meta">${date(s.createdAt)}</span></li>`).join('')}</ul>`
+          : '<p class="muted">Noch keine Anmeldungen. Das Formular steht unten auf der Startseite.</p>';
+
+      const camps = document.querySelector<HTMLElement>('[data-campaigns]')!;
+      camps.innerHTML = !o.campaigns
+        ? '<p class="state state--error">Versandliste konnte nicht geladen werden.</p>'
+        : o.campaigns.length
+          ? `<ul class="rows">${o.campaigns.slice(0, 5).map((c) => `<li><span>${escapeHtml(c.subject)}</span><span class="meta">${date(c.sentAt)}${c.sent != null ? ` · ${nf.format(c.sent)} Empf.` : ''}</span></li>`).join('')}</ul>`
+          : '<p class="muted">Noch kein Newsletter verschickt. <a href="/admin/newsletter/">Ersten Newsletter schreiben</a></p>';
+    })
+    .catch((err) => {
+      console.error(err);
+      setStat('subscribers', err.message ?? 'nicht verfügbar', true);
+      document.querySelector('[data-recent]')!.innerHTML = '';
+      document.querySelector('[data-campaigns]')!.innerHTML = '';
+    });
+  });
+</script>

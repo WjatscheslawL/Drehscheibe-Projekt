@@ -1,0 +1,47 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Passwort zurücksetzen" noindex>
+  <div class="wrap auth-page">
+    <div class="auth-card">
+      <h1>Passwort vergessen</h1>
+      <p class="muted">Gib deine E-Mail-Adresse ein. Wir schicken dir einen Link, mit dem du ein neues Passwort festlegst.</p>
+      <form class="form" novalidate data-reset>
+        <div class="field">
+          <label for="email">E-Mail-Adresse</label>
+          <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="email-error" />
+          <p class="field-error" id="email-error" data-error-for="email"></p>
+        </div>
+        <button class="btn btn--block" type="submit">Link senden</button>
+        <p class="form-status" role="status" aria-live="polite"></p>
+      </form>
+      <p class="switch"><a href="/konto/login/">Zurück zur Anmeldung</a></p>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { AuthError, resetPassword, validateEmail } from '../../lib/auth';
+  import { isFirebaseConfigured } from '../../lib/firebase';
+  import { fieldError, formStatus, setBusy } from '../../lib/forms';
+
+  const form = document.querySelector<HTMLFormElement>('[data-reset]')!;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = (form.elements.namedItem('email') as HTMLInputElement).value;
+    const err = validateEmail(email);
+    fieldError(form, 'email', err);
+    if (err) return;
+    setBusy(form, true, 'Wird gesendet …');
+    try {
+      await resetPassword(email);
+      formStatus(form, 'success', isFirebaseConfigured
+        ? 'Falls es ein Konto mit dieser Adresse gibt, ist der Link unterwegs. Schau auch im Spam-Ordner nach.'
+        : 'Demo-Modus: Hier würde jetzt die E-Mail zum Zurücksetzen verschickt.');
+    } catch (e2) {
+      formStatus(form, 'error', e2 instanceof AuthError ? e2.message : 'Das hat nicht geklappt. Bitte versuche es erneut.');
+    } finally {
+      setBusy(form, false, '');
+    }
+  });
+</script>

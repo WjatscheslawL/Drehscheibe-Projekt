@@ -1,0 +1,85 @@
+---
+import Base from '../layouts/Base.astro';
+import Wheel from '../components/Wheel.astro';
+import NewsletterForm from '../components/NewsletterForm.astro';
+import { site } from '../config/site';
+---
+<Base>
+  <section class="hero">
+    <div class="wrap hero__grid">
+      <div>
+        <h1>{site.hero.title}</h1>
+        <p>{site.hero.text}</p>
+        <div class="hero__actions">
+          <a class="btn" href={site.hero.primaryCta.href}>{site.hero.primaryCta.label}</a>
+          <a class="btn btn--ghost" href={site.hero.secondaryCta.href}>{site.hero.secondaryCta.label}</a>
+        </div>
+      </div>
+      <Wheel />
+    </div>
+  </section>
+
+  <section class="section" id="leistungen" aria-labelledby="leistungen-titel">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="leistungen-titel">Kurse und Leistungen</h2>
+        <p>Anmeldung und Anfragen per E-Mail an <a href={`mailto:${site.contact.email}`}>{site.contact.email}</a></p>
+      </div>
+      <ul class="price-list">
+        {site.services.map((s) => (
+          <li>
+            <h3>{s.name}</h3>
+            <p>{s.text}</p>
+            <span class="price">{s.price}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="ueber-uns" aria-labelledby="ueber-titel">
+    <div class="wrap about">
+      <div>
+        <h2 id="ueber-titel">{site.about.title}</h2>
+        {site.about.paragraphs.map((p) => <p>{p}</p>)}
+      </div>
+      <dl class="facts">
+        {site.about.facts.map((f) => (
+          <div><dt>{f.label}</dt><dd>{f.value}</dd></div>
+        ))}
+      </dl>
+    </div>
+  </section>
+
+  <section class="section" id="news" aria-labelledby="news-titel">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="news-titel">Aus der Werkstatt</h2>
+        <a href="/news/">Alle News</a>
+      </div>
+      <div data-news-feed aria-live="polite" aria-busy="true">
+        <div class="skeleton" aria-label="News werden geladen"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+  </section>
+
+  <NewsletterForm slot="after-main" />
+</Base>
+
+<script>
+  import { getLatestNews } from '../lib/data';
+  import { renderNewsList } from '../lib/render';
+
+  const box = document.querySelector<HTMLElement>('[data-news-feed]')!;
+  getLatestNews(3)
+    .then((items) => {
+      box.innerHTML = items.length
+        ? renderNewsList(items)
+        : '<p class="state">Noch keine News veröffentlicht. Schau bald wieder vorbei.</p>';
+    })
+    .catch((err) => {
+      console.error(err);
+      box.innerHTML = '<p class="state state--error">Die News konnten nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.</p>';
+    })
+    .finally(() => box.setAttribute('aria-busy', 'false'));
+</script>

@@ -1,0 +1,30 @@
+---
+/**
+ * Hero-Grafik: Drehscheibe von oben, mit Drehrillen im Ton.
+ * Die Spirale wird hier beim Bauen der Seite berechnet (kein JavaScript im Browser).
+ */
+const cx = 250, cy = 250;
+function spiral(r0: number, r1: number, turns: number) {
+  const steps = Math.round(turns * 90);
+  const pts: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = t * turns * Math.PI * 2;
+    const r = r0 + (r1 - r0) * t;
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return `M${pts.join('L')}`;
+}
+const clayGrooves = spiral(8, 92, 7);
+const rings = [140, 170, 200, 228];
+---
+<svg class="wheel" viewBox="0 0 500 500" aria-hidden="true">
+  <circle class="wheel__disc" cx={cx} cy={cy} r="240" />
+  <g class="wheel__grooves" fill="none">
+    {rings.map((r, i) => (
+      <circle cx={cx} cy={cy} r={r} stroke-width={i % 2 ? 1.5 : 3} stroke-dasharray={i === 1 ? '6 10' : undefined} opacity={0.35 + i * 0.12} />
+    ))}
+    <circle cx={cx} cy={cy} r="100" fill="#C9B59C" stroke="none" />
+    <path d={clayGrooves} stroke="#8E7457" stroke-width="2.2" opacity=".75" stroke-linecap="round" />
+  </g>
+</svg>

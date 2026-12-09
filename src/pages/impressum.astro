@@ -1,0 +1,20 @@
+---
+import Base from '../layouts/Base.astro';
+import { site } from '../config/site';
+---
+<Base title="Impressum">
+  <section class="section">
+    <div class="wrap legal">
+      <h1>Impressum</h1>
+      <p><span class="placeholder">Vorlage – vor dem Livegang mit echten Angaben ersetzen und rechtlich prüfen lassen.</span></p>
+      <h2>Angaben gemäß § 5 DDG</h2>
+      <p>{site.name} {site.tagline}<br />Inhaber: <span class="placeholder">Vor- und Nachname</span><br />{site.contact.street}<br />{site.contact.city}</p>
+      <h2>Kontakt</h2>
+      <p>Telefon: {site.contact.phone}<br />E-Mail: <a href={`mailto:${site.contact.email}`}>{site.contact.email}</a></p>
+      <h2>Umsatzsteuer</h2>
+      <p><span class="placeholder">USt-IdNr. oder Hinweis auf Kleinunternehmerregelung (§ 19 UStG)</span></p>
+      <h2>Verantwortlich für den Inhalt</h2>
+      <p><span class="placeholder">Name, Anschrift</span></p>
+    </div>
+  </section>
+</Base>

@@ -1,0 +1,30 @@
+---
+import { site } from '../config/site';
+const year = new Date().getFullYear();
+---
+<footer class="site-footer">
+  <div class="wrap site-footer__grid">
+    <div>
+      <h2>{site.name} – {site.tagline}</h2>
+      <p>{site.contact.street}, {site.contact.city}</p>
+      <p>Geöffnet: {site.contact.hours}</p>
+      <p><a href={`mailto:${site.contact.email}`}>{site.contact.email}</a></p>
+    </div>
+    <div>
+      <h2>Seiten</h2>
+      <ul>
+        <li><a href="/shop/">Shop</a></li>
+        <li><a href="/news/">News</a></li>
+        <li><a href="/konto/">Kundenkonto</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Rechtliches</h2>
+      <ul>
+        <li><a href="/impressum/">Impressum</a></li>
+        <li><a href="/datenschutz/">Datenschutz</a></li>
+      </ul>
+      <p style="margin-top:1rem">© {year} {site.name}</p>
+    </div>
+  </div>
+</footer>

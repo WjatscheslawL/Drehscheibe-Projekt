@@ -1,0 +1,65 @@
+rules_version = '2';
+
+// Sicherheitsregeln für Cloud Firestore.
+// Grundsatz: Alles ist verboten, was hier nicht ausdrücklich erlaubt ist.
+// Veröffentlichen: `npx firebase-tools deploy --only firestore` (siehe docs/EINRICHTUNG.md)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    // Admin = Konto mit Merkmal admin=true (vergeben mit `npm run admin -- freigeben <E-Mail>`)
+    function isAdmin() { return signedIn() && request.auth.token.get('admin', false) == true; }
+
+    // Ein News-Artikel muss diese Form haben, sonst wird er nicht gespeichert.
+    function validNews(d) {
+      return d.keys().hasOnly(['title', 'excerpt', 'body', 'publishedAt', 'published', 'imageUrl', 'imageAlt', 'createdAt', 'createdBy'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 150
+        && d.excerpt is string && d.excerpt.size() <= 300
+        && d.body is string && d.body.size() <= 20000
+        && d.publishedAt is timestamp
+        && d.published is bool
+        && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.matches('^/bilder/[A-Za-z0-9._-]+$')))
+        && (!('imageAlt' in d) || (d.imageAlt is string && d.imageAlt.size() <= 200));
+    }
+
+    // News: alle lesen veröffentlichte News; Admins lesen auch Entwürfe und dürfen schreiben.
+    match /news/{id} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow create: if isAdmin() && validNews(request.resource.data) && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isAdmin() && validNews(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Produkte: alle lesen aktive Produkte; Admins alles.
+    match /products/{id} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Kundenprofil: nur der Kunde selbst.
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'createdAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 100;
+      allow delete: if false;
+    }
+
+    // Warenkorb: nur der Kunde selbst, höchstens 50 Positionen.
+    match /carts/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['items', 'updatedAt'])
+        && request.resource.data.items is list
+        && request.resource.data.items.size() <= 50;
+    }
+
+    // Alles andere: gesperrt.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

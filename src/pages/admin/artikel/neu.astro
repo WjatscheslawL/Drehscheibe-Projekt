@@ -1,0 +1,172 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { NEWS_LIMITS } from '../../../lib/admin';
+---
+<AdminLayout title="Neuer Artikel" active="artikel">
+  <div class="admin-head">
+    <h1>Neuer Artikel</h1>
+    <a href="/admin/artikel/">Zurück zur Liste</a>
+  </div>
+
+  <form class="admin-form" novalidate data-news-form>
+    <div class="field">
+      <label for="title">Titel</label>
+      <input id="title" name="title" type="text" maxlength={NEWS_LIMITS.title} required aria-describedby="title-error" />
+      <p class="field-error" id="title-error" data-error-for="title"></p>
+    </div>
+
+    <div class="field">
+      <label for="excerpt">Teaser</label>
+      <input id="excerpt" name="excerpt" type="text" maxlength={NEWS_LIMITS.excerpt} aria-describedby="excerpt-hint excerpt-error" />
+      <p class="field-hint" id="excerpt-hint">Ein Satz für die News-Liste auf der Startseite.</p>
+      <p class="field-error" id="excerpt-error" data-error-for="excerpt"></p>
+    </div>
+
+    <div class="field">
+      <label for="body">Text</label>
+      <textarea id="body" name="body" required aria-describedby="body-hint body-error"></textarea>
+      <p class="field-hint" id="body-hint">Absätze mit einer Leerzeile trennen.</p>
+      <p class="field-error" id="body-error" data-error-for="body"></p>
+    </div>
+
+    <div class="field">
+      <span class="label" id="image-label" style="font:600 .95rem var(--font-display)">Titelbild (optional)</span>
+      <div class="dropzone" data-dropzone>
+        <img data-preview alt="" hidden />
+        <div class="buy-row">
+          <label class="btn btn--ghost btn--small" for="image">Bild auswählen</label>
+          <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="visually-hidden" aria-labelledby="image-label" aria-describedby="image-hint image-error" />
+          <button type="button" class="link-button link-button--danger" data-remove-image hidden>Bild entfernen</button>
+          <span class="field-hint" id="image-hint" data-image-info>JPEG, PNG oder WebP. Wird automatisch verkleinert. Oder hierher ziehen.</span>
+        </div>
+      </div>
+      <p class="field-error" id="image-error" data-error-for="image"></p>
+    </div>
+
+    <div class="field" data-alt-field hidden>
+      <label for="imageAlt">Bildbeschreibung</label>
+      <input id="imageAlt" name="imageAlt" type="text" maxlength={NEWS_LIMITS.imageAlt} aria-describedby="imageAlt-hint imageAlt-error" />
+      <p class="field-hint" id="imageAlt-hint">Was ist zu sehen? Wird vorgelesen, wenn jemand das Bild nicht sehen kann.</p>
+      <p class="field-error" id="imageAlt-error" data-error-for="imageAlt"></p>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="publishedAt">Datum</label>
+        <input id="publishedAt" name="publishedAt" type="date" required aria-describedby="publishedAt-error" />
+        <p class="field-error" id="publishedAt-error" data-error-for="publishedAt"></p>
+      </div>
+      <fieldset class="choice">
+        <legend>Status</legend>
+        <label class="check"><input type="radio" name="published" value="1" checked /> <span>Sofort veröffentlichen</span></label>
+        <label class="check"><input type="radio" name="published" value="0" /> <span>Als Entwurf speichern</span></label>
+      </fieldset>
+    </div>
+
+    <div class="buy-row">
+      <button class="btn" type="submit">Artikel speichern</button>
+      <a class="btn btn--ghost" href="/admin/artikel/">Abbrechen</a>
+    </div>
+    <p class="form-status" role="status" aria-live="polite"></p>
+  </form>
+</AdminLayout>
+
+<script>
+  import { AdminApiError, createNews, prepareImage, requireAdmin, validateNews, type NewsInput } from '../../../lib/admin';
+  import { fieldError, formStatus } from '../../../lib/forms';
+
+  const form = document.querySelector<HTMLFormElement>('[data-news-form]')!;
+  const fileInput = form.querySelector<HTMLInputElement>('#image')!;
+  const preview = form.querySelector<HTMLImageElement>('[data-preview]')!;
+  const info = form.querySelector<HTMLElement>('[data-image-info]')!;
+  const removeBtn = form.querySelector<HTMLButtonElement>('[data-remove-image]')!;
+  const altField = form.querySelector<HTMLElement>('[data-alt-field]')!;
+  const dropzone = form.querySelector<HTMLElement>('[data-dropzone]')!;
+  const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+  const INFO_DEFAULT = info.textContent;
+
+  field('publishedAt').value = new Date().toLocaleDateString('sv-SE'); // JJJJ-MM-TT, lokale Zeit
+
+  let image: Blob | null = null;
+  let previewUrl = '';
+
+  async function useFile(file: File | undefined) {
+    fieldError(form, 'image', null);
+    if (!file) return;
+    info.textContent = 'Bild wird vorbereitet …';
+    try {
+      image = await prepareImage(file);
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(image);
+      preview.src = previewUrl;
+      preview.hidden = false;
+      removeBtn.hidden = false;
+      altField.hidden = false;
+      info.textContent = `${file.name} · verkleinert auf ${Math.round(image.size / 1024)} KB`;
+    } catch (err) {
+      clearImage();
+      fieldError(form, 'image', (err as Error).message);
+    }
+  }
+  function clearImage() {
+    image = null;
+    fileInput.value = '';
+    preview.hidden = true;
+    removeBtn.hidden = true;
+    altField.hidden = true;
+    info.textContent = INFO_DEFAULT;
+  }
+
+  fileInput.addEventListener('change', () => useFile(fileInput.files?.[0]));
+  removeBtn.addEventListener('click', clearImage);
+  dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.dataset.drag = ''; });
+  dropzone.addEventListener('dragleave', () => delete dropzone.dataset.drag);
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    delete dropzone.dataset.drag;
+    useFile(e.dataTransfer?.files[0]);
+  });
+
+  // Ungespeicherte Eingaben nicht versehentlich verlieren
+  let dirty = false;
+  form.addEventListener('input', () => (dirty = true));
+  window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const [y, m, d] = field('publishedAt').value.split('-').map(Number);
+    const input: NewsInput = {
+      title: field('title').value,
+      excerpt: field('excerpt').value,
+      body: (form.elements.namedItem('body') as HTMLTextAreaElement).value,
+      publishedAt: y ? new Date(y, m - 1, d, 9) : new Date(NaN),
+      published: (form.querySelector<HTMLInputElement>('input[name=published]:checked')?.value ?? '1') === '1',
+      image,
+      imageAlt: field('imageAlt').value,
+    };
+    const errors = validateNews(input);
+    for (const k of ['title', 'excerpt', 'body', 'publishedAt', 'imageAlt']) fieldError(form, k, errors[k] ?? null);
+    formStatus(form, null);
+    const first = Object.keys(errors)[0];
+    if (first) { (form.elements.namedItem(first) as HTMLElement).focus(); return; }
+
+    submit.disabled = true;
+    try {
+      const id = await createNews(input, (step) => formStatus(form, 'success', step));
+      dirty = false;
+      location.assign(`/admin/artikel/?neu=${encodeURIComponent(id)}`);
+    } catch (err) {
+      console.error(err);
+      if (err instanceof AdminApiError && err.fields) {
+        Object.entries(err.fields).forEach(([k, v]) => fieldError(form, k, v));
+      }
+      formStatus(form, 'error', (err as Error).message?.startsWith('Missing or insufficient')
+        ? 'Keine Berechtigung zum Speichern. Sind die Firestore-Regeln veröffentlicht (npm run deploy:rules)?'
+        : `Speichern fehlgeschlagen: ${(err as Error).message}`);
+      submit.disabled = false;
+    }
+  });
+
+  requireAdmin().then(() => field('title').focus());
+</script>

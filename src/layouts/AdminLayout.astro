@@ -1,0 +1,63 @@
+---
+/**
+ * Grundgerüst des Admin-Bereichs.
+ * Der Inhalt bleibt unsichtbar, bis requireAdmin() (src/lib/admin.ts) den Zugang bestätigt.
+ */
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource/source-serif-4/400.css';
+import '@fontsource/source-serif-4/600.css';
+import '../styles/global.css';
+import '../styles/admin.css';
+import Logo from '../components/Logo.astro';
+import { site } from '../config/site';
+import { isFirebaseConfigured } from '../lib/firebase';
+
+interface Props { title: string; active: 'uebersicht' | 'artikel' | 'newsletter' }
+const { title, active } = Astro.props;
+const nav = [
+  { href: '/admin/', label: 'Übersicht', key: 'uebersicht' },
+  { href: '/admin/artikel/', label: 'Artikel', key: 'artikel' },
+  { href: '/admin/newsletter/', label: 'Newsletter', key: 'newsletter' },
+];
+---
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{title} – Verwaltung – {site.name}</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="admin" data-admin-state="checking">
+    <div class="admin-gate" data-gate="checking" role="status">Zugang wird geprüft …</div>
+    <div class="admin-gate" data-gate="denied">
+      <div class="auth-card">
+        <h1>Kein Zugriff</h1>
+        <p>Du bist als <strong data-admin-email></strong> angemeldet. Dieses Konto hat keine Admin-Rechte.</p>
+        <p class="muted">Admin-Rechte vergibt der Betreiber mit <code>npm run admin -- freigeben &lt;E-Mail&gt;</code>.</p>
+        <div class="buy-row"><button class="btn" type="button" data-admin-logout>Abmelden</button><a class="btn btn--ghost" href="/">Zur Website</a></div>
+      </div>
+    </div>
+
+    <div class="admin-shell">
+      <aside class="admin-side">
+        <a class="brand" href="/admin/"><Logo /><span>{site.name}<small>Verwaltung</small></span></a>
+        <nav class="admin-nav" aria-label="Verwaltung">
+          {nav.map((n) => <a href={n.href} aria-current={active === n.key ? 'page' : undefined}>{n.label}</a>)}
+        </nav>
+        <div class="admin-user">
+          <span data-admin-name></span>
+          <a href="/" target="_blank" rel="noopener">Website ansehen</a>
+          <button class="link-button" type="button" data-admin-logout>Abmelden</button>
+        </div>
+      </aside>
+      <main class="admin-main" id="inhalt">
+        {!isFirebaseConfigured && (
+          <p class="admin-demo" role="note">Demo-Modus: Änderungen werden nur in diesem Browser gespeichert, Newsletter werden nicht wirklich verschickt.</p>
+        )}
+        <slot />
+      </main>
+    </div>
+  </body>
+</html>

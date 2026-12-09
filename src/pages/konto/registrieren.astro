@@ -1,0 +1,73 @@
+---
+import Base from '../../layouts/Base.astro';
+import { MIN_PASSWORD_LENGTH } from '../../lib/auth';
+---
+<Base title="Registrieren" noindex>
+  <div class="wrap auth-page">
+    <div class="auth-card">
+      <h1>Konto erstellen</h1>
+      <p class="muted">Dein Warenkorb wird im Konto gespeichert. Der Newsletter ist davon unabhängig.</p>
+      <form class="form" novalidate data-register>
+        <div class="field">
+          <label for="name">Name</label>
+          <input id="name" name="name" type="text" autocomplete="name" required aria-describedby="name-error" />
+          <p class="field-error" id="name-error" data-error-for="name"></p>
+        </div>
+        <div class="field">
+          <label for="email">E-Mail-Adresse</label>
+          <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="email-error" />
+          <p class="field-error" id="email-error" data-error-for="email"></p>
+        </div>
+        <div class="field">
+          <label for="password">Passwort</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength={MIN_PASSWORD_LENGTH} required aria-describedby="password-hint password-error" />
+          <p class="field-hint" id="password-hint">Mindestens {MIN_PASSWORD_LENGTH} Zeichen.</p>
+          <p class="field-error" id="password-error" data-error-for="password"></p>
+        </div>
+        <div>
+          <div class="check">
+            <input id="terms" name="terms" type="checkbox" required aria-describedby="terms-error" />
+            <label for="terms">Ich habe die <a href="/datenschutz/" target="_blank">Datenschutzerklärung</a> gelesen.</label>
+          </div>
+          <p class="field-error" id="terms-error" data-error-for="terms"></p>
+        </div>
+        <button class="btn btn--block" type="submit">Konto erstellen</button>
+        <p class="form-status" role="status" aria-live="polite"></p>
+      </form>
+      <p class="switch">Schon registriert? <a href="/konto/login/" data-keep-next>Anmelden</a></p>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { AuthError, register, validateEmail, validatePassword } from '../../lib/auth';
+  import { fieldError, formStatus, safeNext, setBusy } from '../../lib/forms';
+
+  const form = document.querySelector<HTMLFormElement>('[data-register]')!;
+  const next = safeNext();
+  document.querySelector<HTMLAnchorElement>('[data-keep-next]')!.href += `?next=${encodeURIComponent(next)}`;
+  const val = (n: string) => (form.elements.namedItem(n) as HTMLInputElement);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errors: Record<string, string | null> = {
+      name: val('name').value.trim() ? null : 'Bitte gib deinen Namen ein.',
+      email: validateEmail(val('email').value),
+      password: validatePassword(val('password').value),
+      terms: val('terms').checked ? null : 'Bitte bestätige, dass du die Datenschutzerklärung gelesen hast.',
+    };
+    Object.entries(errors).forEach(([k, v]) => fieldError(form, k, v));
+    formStatus(form, null);
+    const first = Object.keys(errors).find((k) => errors[k]);
+    if (first) { val(first).focus(); return; }
+
+    setBusy(form, true, 'Konto wird erstellt …');
+    try {
+      await register({ name: val('name').value, email: val('email').value, password: val('password').value });
+      location.assign(next === '/konto/' ? '/konto/?neu=1' : next);
+    } catch (err) {
+      formStatus(form, 'error', err instanceof AuthError ? err.message : 'Die Registrierung hat nicht geklappt. Bitte versuche es erneut.');
+      setBusy(form, false, '');
+    }
+  });
+</script>

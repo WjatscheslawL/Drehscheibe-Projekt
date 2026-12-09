@@ -1,0 +1,53 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Kundenkonto" noindex>
+  <section class="section">
+    <div class="wrap account" data-account aria-live="polite" aria-busy="true">
+      <div class="skeleton" aria-label="Wird geladen"><span></span></div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { getCurrentUser, logout } from '../../lib/auth';
+  import { cartCount, getCart } from '../../lib/cart';
+  import { escapeHtml } from '../../lib/format';
+  import { isFirebaseConfigured } from '../../lib/firebase';
+
+  const root = document.querySelector<HTMLElement>('[data-account]')!;
+  const label = (n: number) => (n === 1 ? '1 Artikel' : `${n} Artikel`);
+  // Warenkorb wird nach dem Anmelden evtl. noch aus dem Konto geladen
+  window.addEventListener('cart:change', () => {
+    const el = root.querySelector('[data-cart-summary]');
+    if (el) el.textContent = label(cartCount(getCart()));
+  });
+
+  getCurrentUser().then((user) => {
+    if (!user) {
+      location.replace('/konto/login/?next=/konto/');
+      return;
+    }
+    const isNew = new URLSearchParams(location.search).has('neu');
+    const verifyHint = isFirebaseConfigured && !user.emailVerified
+      ? `<p class="state">Wir haben dir eine E-Mail geschickt. Bitte bestätige darin deine Adresse.</p>` : '';
+    const n = cartCount(getCart());
+    root.innerHTML = `
+      <h1>${isNew ? 'Willkommen' : 'Hallo'}, ${escapeHtml(user.displayName.split(' ')[0] || 'schön, dass du da bist')}</h1>
+      ${verifyHint}
+      <dl>
+        <dt>Name</dt><dd>${escapeHtml(user.displayName || '–')}</dd>
+        <dt>E-Mail</dt><dd>${escapeHtml(user.email)}</dd>
+        <dt>Warenkorb</dt><dd><a href="/warenkorb/" data-cart-summary>${label(n)}</a></dd>
+      </dl>
+      <div class="buy-row">
+        <a class="btn" href="/shop/">Weiter einkaufen</a>
+        <button class="btn btn--ghost" type="button" data-logout>Abmelden</button>
+      </div>`;
+    root.setAttribute('aria-busy', 'false');
+    root.querySelector('[data-logout]')!.addEventListener('click', async () => {
+      await logout();
+      location.assign('/');
+    });
+  });
+</script>

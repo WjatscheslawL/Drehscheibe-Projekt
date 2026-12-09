@@ -1,0 +1,84 @@
+---
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource/source-serif-4/400.css';
+import '../../../styles/global.css';
+import '../../../styles/admin.css';
+import Logo from '../../../components/Logo.astro';
+import { site } from '../../../config/site';
+import { isFirebaseConfigured } from '../../../lib/firebase';
+import { DEMO_ADMIN } from '../../../lib/auth';
+---
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Anmelden – Verwaltung – {site.name}</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <main class="wrap auth-page">
+      <div class="auth-card">
+        <a class="brand" href="/" style="margin-bottom:1.5rem"><Logo /><span>{site.name}<small>Verwaltung</small></span></a>
+        <h1>Anmelden</h1>
+        {!isFirebaseConfigured && (
+          <p class="warning">Demo-Modus: Anmelden mit <strong>{DEMO_ADMIN.email}</strong> und Passwort <strong>{DEMO_ADMIN.password}</strong>.</p>
+        )}
+        <form class="form" novalidate data-admin-login>
+          <div class="field">
+            <label for="email">E-Mail-Adresse</label>
+            <input id="email" name="email" type="email" autocomplete="username" required aria-describedby="email-error" />
+            <p class="field-error" id="email-error" data-error-for="email"></p>
+          </div>
+          <div class="field">
+            <label for="password">Passwort</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby="password-error" />
+            <p class="field-error" id="password-error" data-error-for="password"></p>
+          </div>
+          <button class="btn btn--block" type="submit">Anmelden</button>
+          <p class="form-status" role="status" aria-live="polite"></p>
+        </form>
+        <p class="switch"><a href="/konto/passwort/">Passwort vergessen?</a></p>
+      </div>
+    </main>
+  </body>
+</html>
+
+<script>
+  import { AuthError, isCurrentUserAdmin, login, logout, validateEmail } from '../../../lib/auth';
+  import { fieldError, formStatus, setBusy } from '../../../lib/forms';
+
+  const form = document.querySelector<HTMLFormElement>('[data-admin-login]')!;
+  const next = (() => {
+    const n = new URLSearchParams(location.search).get('next') ?? '';
+    return n.startsWith('/admin/') && !n.startsWith('//') ? n : '/admin/';
+  })();
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = (form.elements.namedItem('email') as HTMLInputElement).value;
+    const password = (form.elements.namedItem('password') as HTMLInputElement).value;
+    const emailErr = validateEmail(email);
+    const pwErr = password ? null : 'Bitte gib dein Passwort ein.';
+    fieldError(form, 'email', emailErr);
+    fieldError(form, 'password', pwErr);
+    formStatus(form, null);
+    if (emailErr || pwErr) return;
+
+    setBusy(form, true, 'Wird angemeldet …');
+    try {
+      await login(email, password);
+      if (!(await isCurrentUserAdmin())) {
+        await logout();
+        formStatus(form, 'error', 'Dieses Konto hat keine Admin-Rechte.');
+        setBusy(form, false, '');
+        return;
+      }
+      location.assign(next);
+    } catch (err) {
+      formStatus(form, 'error', err instanceof AuthError ? err.message : 'Die Anmeldung hat nicht geklappt.');
+      setBusy(form, false, '');
+    }
+  });
+</script>

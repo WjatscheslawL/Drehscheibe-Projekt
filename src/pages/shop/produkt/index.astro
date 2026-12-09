@@ -1,0 +1,103 @@
+---
+/** Produkt-Detailseite: /shop/produkt/?id=becher-kobalt */
+import Base from '../../../layouts/Base.astro';
+---
+<Base title="Produkt" active="shop">
+  <section class="section">
+    <div class="wrap" data-product-root aria-live="polite" aria-busy="true">
+      <div class="skeleton" aria-label="Produkt wird geladen"><span></span><span></span></div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { getProductById } from '../../../lib/data';
+  import { addToCart, getCart } from '../../../lib/cart';
+  import { escapeHtml, formatPrice, paragraphs, queryParam } from '../../../lib/format';
+  import { productVisual } from '../../../lib/vessel';
+  import { site } from '../../../config/site';
+  import type { Product } from '../../../lib/types';
+
+  const root = document.querySelector<HTMLElement>('[data-product-root]')!;
+  const MAX = site.shop.maxQuantity;
+
+  function notFound() {
+    document.title = `Produkt nicht gefunden – ${site.name}`;
+    root.innerHTML = `<h1>Produkt nicht gefunden</h1>
+      <p class="lead">Dieses Stück ist ausverkauft oder nicht mehr im Sortiment.</p>
+      <p><a class="btn" href="/shop/">Zurück zum Shop</a></p>`;
+  }
+
+  function render(p: Product) {
+    document.title = `${p.name} – ${site.name}`;
+    const spec = p.details && Object.keys(p.details).length
+      ? `<dl class="spec">${Object.entries(p.details).map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('')}</dl>`
+      : '';
+    root.innerHTML = `
+      <p class="breadcrumb"><a href="/shop/">Shop</a> / ${escapeHtml(p.category)}</p>
+      <div class="product-detail">
+        <div class="stage">${productVisual(p)}</div>
+        <div>
+          <h1>${escapeHtml(p.name)}</h1>
+          <p class="price">${formatPrice(p.price)}</p>
+          <p class="price-note">${escapeHtml(site.shop.priceNote)}</p>
+          <div class="buy-row">
+            <div class="qty" role="group" aria-label="Menge">
+              <button type="button" data-step="-1" aria-label="Menge verringern">−</button>
+              <output aria-live="polite" data-qty>1</output>
+              <button type="button" data-step="1" aria-label="Menge erhöhen">+</button>
+            </div>
+            <button class="btn" type="button" data-add>In den Warenkorb</button>
+          </div>
+          <p class="form-status" role="status" data-added></p>
+          <div class="body">${paragraphs(p.description)}</div>
+          ${spec}
+        </div>
+      </div>`;
+
+    let qty = 1;
+    const out = root.querySelector<HTMLOutputElement>('[data-qty]')!;
+    const minus = root.querySelector<HTMLButtonElement>('[data-step="-1"]')!;
+    const plus = root.querySelector<HTMLButtonElement>('[data-step="1"]')!;
+    const status = root.querySelector<HTMLElement>('[data-added]')!;
+    const inCart = () => getCart().find((l) => l.productId === p.id)?.qty ?? 0;
+    const update = () => {
+      out.textContent = String(qty);
+      minus.disabled = qty <= 1;
+      plus.disabled = qty >= MAX - inCart();
+    };
+    update();
+    root.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) =>
+      b.addEventListener('click', () => {
+        qty = Math.min(Math.max(1, qty + Number(b.dataset.step)), Math.max(1, MAX - inCart()));
+        update();
+      }),
+    );
+    root.querySelector<HTMLButtonElement>('[data-add]')!.addEventListener('click', () => {
+      if (inCart() >= MAX) {
+        status.dataset.kind = 'error';
+        status.textContent = `Mehr als ${MAX} Stück pro Artikel gehen nicht online. Schreib uns für größere Mengen.`;
+        return;
+      }
+      addToCart(p.id, qty);
+      status.dataset.kind = 'success';
+      status.innerHTML = `${qty} × ${escapeHtml(p.name)} liegt im Warenkorb. <a href="/warenkorb/">Warenkorb ansehen</a>`;
+      qty = 1;
+      update();
+    });
+  }
+
+  const id = queryParam('id');
+  if (!id) {
+    notFound();
+    root.setAttribute('aria-busy', 'false');
+  } else {
+    getProductById(id)
+      .then((p) => (p ? render(p) : notFound()))
+      .catch((err) => {
+        console.error(err);
+        root.innerHTML = '<p class="state state--error">Das Produkt konnte nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.</p>';
+      })
+      .finally(() => root.setAttribute('aria-busy', 'false'));
+  }
+</script>

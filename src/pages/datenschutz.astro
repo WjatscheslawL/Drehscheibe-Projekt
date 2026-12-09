@@ -1,0 +1,33 @@
+---
+import Base from '../layouts/Base.astro';
+import { site } from '../config/site';
+---
+<Base title="Datenschutz">
+  <section class="section">
+    <div class="wrap legal">
+      <h1>Datenschutzerklärung</h1>
+      <p><span class="placeholder">Gliederung als Vorlage. Die Texte müssen vor dem Livegang vollständig ausformuliert und rechtlich geprüft werden, z. B. mit einem Datenschutz-Generator.</span></p>
+
+      <h2>Verantwortliche Stelle</h2>
+      <p>{site.name}, {site.contact.street}, {site.contact.city}, <a href={`mailto:${site.contact.email}`}>{site.contact.email}</a></p>
+
+      <h2>Hosting (Cloudflare Pages)</h2>
+      <p>Die Seite wird über Cloudflare ausgeliefert. Dabei werden technisch notwendige Verbindungsdaten (z. B. IP-Adresse) verarbeitet. <span class="placeholder">Rechtsgrundlage, Auftragsverarbeitung, Drittlandtransfer ergänzen.</span></p>
+
+      <h2>Kundenkonto und Warenkorb (Google Firebase)</h2>
+      <p>Für Registrierung, Anmeldung und das Speichern des Warenkorbs nutzen wir Firebase Authentication und Cloud Firestore von Google. Gespeichert werden Name, E-Mail-Adresse, ein verschlüsseltes Passwort und der Inhalt des Warenkorbs. <span class="placeholder">Region, Rechtsgrundlage, Löschfristen, Drittlandtransfer ergänzen.</span></p>
+
+      <h2>Warenkorb im Browser</h2>
+      <p>Der Warenkorb wird zusätzlich im lokalen Speicher deines Browsers abgelegt, damit er beim nächsten Besuch noch da ist. Es werden keine Tracking-Cookies gesetzt.</p>
+
+      <h2>Newsletter (Brevo)</h2>
+      <p>Für den Newsletter nutzen wir Brevo (Sendinblue SAS, Paris). Nach der Anmeldung bekommst du eine E-Mail mit einem Bestätigungslink (Double-Opt-In). Du kannst dich jederzeit über den Link in jeder E-Mail abmelden. <span class="placeholder">Rechtsgrundlage, Protokollierung, Auftragsverarbeitung ergänzen.</span></p>
+
+      <h2>Schriftarten</h2>
+      <p>Die Schriftarten werden von unserem eigenen Server geladen. Es findet keine Verbindung zu Google Fonts statt.</p>
+
+      <h2>Deine Rechte</h2>
+      <p><span class="placeholder">Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch, Datenübertragbarkeit, Beschwerderecht.</span></p>
+    </div>
+  </section>
+</Base>

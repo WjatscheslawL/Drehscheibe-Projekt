@@ -1,0 +1,9 @@
+# Für den lokalen Test der Server-Funktionen (npm run dev:full).
+# Kopieren nach ".dev.vars" – diese Datei NIE ins Repository legen.
+# Auf Cloudflare werden dieselben Werte im Dashboard hinterlegt (docs/EINRICHTUNG.md, Schritt 7).
+
+FIREBASE_PROJECT_ID=
+BREVO_API_KEY=
+BREVO_LIST_ID=
+BREVO_SENDER_EMAIL=
+BREVO_SENDER_NAME=Drehscheibe

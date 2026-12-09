@@ -1,0 +1,107 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+---
+<AdminLayout title="Artikel" active="artikel">
+  <div class="admin-head">
+    <h1>Artikel</h1>
+    <a class="btn" href="/admin/artikel/neu/">Neuer Artikel</a>
+  </div>
+  <p class="form-status" role="status" aria-live="polite" data-status></p>
+  <div data-list aria-busy="true"><div class="skeleton"><span></span><span></span></div></div>
+
+  <dialog class="confirm" data-delete-dialog aria-labelledby="del-title">
+    <form method="dialog">
+      <h2 id="del-title">Artikel löschen?</h2>
+      <p>„<strong data-delete-name></strong>“ wird endgültig gelöscht, zusammen mit seinem Bild. Das lässt sich nicht rückgängig machen.</p>
+      <div class="buy-row">
+        <button class="btn btn--ghost" value="cancel">Abbrechen</button>
+        <button class="btn btn--danger" value="delete">Endgültig löschen</button>
+      </div>
+    </form>
+  </dialog>
+</AdminLayout>
+
+<script>
+  import { deleteNews, listAllNews, requireAdmin, setNewsPublished } from '../../../lib/admin';
+  import { escapeHtml, formatDate } from '../../../lib/format';
+  import { newsUrl } from '../../../lib/render';
+  import type { NewsItem } from '../../../lib/types';
+
+  const box = document.querySelector<HTMLElement>('[data-list]')!;
+  const status = document.querySelector<HTMLElement>('[data-status]')!;
+  const dialog = document.querySelector<HTMLDialogElement>('[data-delete-dialog]')!;
+  const highlight = new URLSearchParams(location.search).get('neu');
+  let items: NewsItem[] = [];
+
+  const say = (kind: 'success' | 'error', text: string) => { status.dataset.kind = kind; status.textContent = text; };
+
+  function render() {
+    if (!items.length) {
+      box.innerHTML = '<p class="state">Noch keine Artikel. <a href="/admin/artikel/neu/">Ersten Artikel schreiben</a></p>';
+      return;
+    }
+    box.innerHTML = `<div class="table-wrap"><table class="admin-table">
+      <thead><tr><th scope="col"><span class="visually-hidden">Bild</span></th><th scope="col">Titel</th><th scope="col">Datum</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Aktionen</span></th></tr></thead>
+      <tbody>${items.map((n) => `<tr data-id="${escapeHtml(n.id)}" class="${n.id === highlight ? 'is-new' : ''}">
+        <td>${n.imageUrl ? `<img class="thumb" src="${escapeHtml(n.imageUrl)}" alt="">` : '<span class="thumb" aria-hidden="true"></span>'}</td>
+        <td class="title-cell">${n.published ? `<a href="${newsUrl(n.id)}" target="_blank" rel="noopener">${escapeHtml(n.title)}</a>` : `<strong>${escapeHtml(n.title)}</strong>`}</td>
+        <td>${formatDate(n.publishedAt)}</td>
+        <td>${n.published ? '<span class="badge badge--live">veröffentlicht</span>' : '<span class="badge badge--draft">Entwurf</span>'}</td>
+        <td><div class="actions">
+          <button type="button" class="link-button" data-act="toggle">${n.published ? 'Zurückziehen' : 'Veröffentlichen'}</button>
+          <button type="button" class="link-button link-button--danger" data-act="delete">Löschen</button>
+        </div></td>
+      </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  box.addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');
+    const id = btn?.closest<HTMLElement>('[data-id]')?.dataset.id;
+    const item = items.find((n) => n.id === id);
+    if (!btn || !item) return;
+
+    if (btn.dataset.act === 'toggle') {
+      btn.disabled = true;
+      try {
+        await setNewsPublished(item.id, !item.published);
+        item.published = !item.published;
+        say('success', item.published ? `„${item.title}“ ist jetzt öffentlich.` : `„${item.title}“ ist jetzt ein Entwurf und nicht mehr öffentlich.`);
+        render();
+      } catch (err) {
+        console.error(err);
+        say('error', 'Status konnte nicht geändert werden. Bitte erneut versuchen.');
+        btn.disabled = false;
+      }
+      return;
+    }
+
+    dialog.querySelector('[data-delete-name]')!.textContent = item.title;
+    dialog.returnValue = '';
+    dialog.showModal();
+    dialog.addEventListener('close', async () => {
+      if (dialog.returnValue !== 'delete') return;
+      try {
+        await deleteNews(item);
+        items = items.filter((n) => n.id !== item.id);
+        say('success', `„${item.title}“ wurde gelöscht.`);
+        render();
+      } catch (err) {
+        console.error(err);
+        say('error', 'Der Artikel konnte nicht gelöscht werden. Bitte erneut versuchen.');
+      }
+    }, { once: true });
+  });
+
+  requireAdmin().then(async () => {
+    try {
+      items = await listAllNews();
+      render();
+      if (highlight && items.some((n) => n.id === highlight)) say('success', 'Der Artikel wurde gespeichert.');
+    } catch (err) {
+      console.error(err);
+      box.innerHTML = '<p class="state state--error">Die Artikel konnten nicht geladen werden. Lade die Seite neu.</p>';
+    } finally {
+      box.setAttribute('aria-busy', 'false');
+    }
+  });
+</script>

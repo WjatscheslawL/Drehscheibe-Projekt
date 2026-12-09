@@ -1,0 +1,83 @@
+---
+/**
+ * Newsletter-Anmeldung mit Double-Opt-In über Brevo.
+ * Prüft die Eingaben im Browser; die eigentliche Anmeldung bestätigt
+ * der Kunde per Klick in der Bestätigungsmail.
+ */
+---
+<section class="newsletter" id="newsletter" aria-labelledby="newsletter-titel">
+  <div class="wrap newsletter__grid">
+    <div>
+      <h2 id="newsletter-titel">Neues aus dem Ofen per E-Mail</h2>
+      <p>Einmal im Monat: frisch gebrannte Stücke, Kurstermine und Markttage. Du kannst dich jederzeit mit einem Klick abmelden.</p>
+    </div>
+    <form class="form" novalidate data-newsletter>
+      <div class="field">
+        <label for="nl-email">E-Mail-Adresse</label>
+        <input id="nl-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="nl-email-error" />
+        <p class="field-error" id="nl-email-error" aria-live="polite"></p>
+      </div>
+      <div class="trap" aria-hidden="true">
+        <label for="nl-website">Website (bitte leer lassen)</label>
+        <input id="nl-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+      <div>
+        <div class="check">
+          <input id="nl-consent" name="consent" type="checkbox" required aria-describedby="nl-consent-error" />
+          <label for="nl-consent">Ich möchte den Newsletter erhalten. Meine E-Mail-Adresse wird dafür an unseren Versanddienst Brevo übermittelt. Details in der <a href="/datenschutz/">Datenschutzerklärung</a>.</label>
+        </div>
+        <p class="field-error" id="nl-consent-error" aria-live="polite"></p>
+      </div>
+      <div><button class="btn" type="submit">Newsletter abonnieren</button></div>
+      <p class="form-status" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+
+<script>
+  import { isNewsletterConfigured, subscribe, validateNewsletter } from '../lib/newsletter';
+
+  document.querySelectorAll<HTMLFormElement>('[data-newsletter]').forEach((form) => {
+    const status = form.querySelector<HTMLElement>('.form-status')!;
+    const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const email = form.elements.namedItem('email') as HTMLInputElement;
+    const consent = form.elements.namedItem('consent') as HTMLInputElement;
+    const trap = form.elements.namedItem('website') as HTMLInputElement;
+
+    function showErrors(errors: Record<string, string>) {
+      for (const [name, input] of [['email', email], ['consent', consent]] as const) {
+        const msg = errors[name] ?? '';
+        input.setAttribute('aria-invalid', String(Boolean(msg)));
+        form.querySelector(`#nl-${name}-error`)!.textContent = msg;
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = { email: email.value, consent: consent.checked, trap: trap.value };
+      const errors = validateNewsletter(input);
+      showErrors(errors);
+      status.textContent = '';
+      if (Object.keys(errors).length) {
+        (errors.email ? email : consent).focus();
+        return;
+      }
+      button.disabled = true;
+      button.textContent = 'Wird gesendet …';
+      try {
+        await subscribe(input);
+        form.reset();
+        status.dataset.kind = 'success';
+        status.textContent = isNewsletterConfigured
+          ? 'Fast geschafft: Wir haben dir eine E-Mail geschickt. Bitte bestätige darin deine Anmeldung.'
+          : 'Demo-Modus: Die Eingaben sind gültig. Mit hinterlegtem Brevo-Formular würde jetzt die Bestätigungsmail verschickt.';
+      } catch {
+        status.dataset.kind = 'error';
+        status.textContent = 'Die Anmeldung konnte nicht gesendet werden. Prüfe deine Internetverbindung und versuche es erneut.';
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Newsletter abonnieren';
+      }
+    });
+  });
+</script>

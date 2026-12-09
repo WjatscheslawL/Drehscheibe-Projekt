@@ -1,0 +1,59 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Anmelden" noindex>
+  <div class="wrap auth-page">
+    <div class="auth-card">
+      <h1>Anmelden</h1>
+      <p class="muted">Mit deinem Kundenkonto bleibt dein Warenkorb auf allen Geräten gespeichert.</p>
+      <form class="form" novalidate data-login>
+        <div class="field">
+          <label for="email">E-Mail-Adresse</label>
+          <input id="email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="email-error" />
+          <p class="field-error" id="email-error" data-error-for="email"></p>
+        </div>
+        <div class="field">
+          <label for="password">Passwort</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby="password-error" />
+          <p class="field-error" id="password-error" data-error-for="password"></p>
+        </div>
+        <button class="btn btn--block" type="submit">Anmelden</button>
+        <p class="form-status" role="status" aria-live="polite"></p>
+      </form>
+      <p class="switch"><a href="/konto/passwort/">Passwort vergessen?</a></p>
+      <p class="switch">Noch kein Konto? <a href="/konto/registrieren/" data-keep-next>Jetzt registrieren</a></p>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { AuthError, login, validateEmail } from '../../lib/auth';
+  import { fieldError, formStatus, safeNext, setBusy } from '../../lib/forms';
+
+  const form = document.querySelector<HTMLFormElement>('[data-login]')!;
+  const next = safeNext();
+  document.querySelector<HTMLAnchorElement>('[data-keep-next]')!.href += `?next=${encodeURIComponent(next)}`;
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = (form.elements.namedItem('email') as HTMLInputElement).value;
+    const password = (form.elements.namedItem('password') as HTMLInputElement).value;
+    const emailErr = validateEmail(email);
+    const pwErr = password ? null : 'Bitte gib dein Passwort ein.';
+    fieldError(form, 'email', emailErr);
+    fieldError(form, 'password', pwErr);
+    formStatus(form, null);
+    if (emailErr || pwErr) {
+      (form.elements.namedItem(emailErr ? 'email' : 'password') as HTMLInputElement).focus();
+      return;
+    }
+    setBusy(form, true, 'Wird angemeldet …');
+    try {
+      await login(email, password);
+      location.assign(next);
+    } catch (err) {
+      formStatus(form, 'error', err instanceof AuthError ? err.message : 'Die Anmeldung hat nicht geklappt. Bitte versuche es erneut.');
+      setBusy(form, false, '');
+    }
+  });
+</script>

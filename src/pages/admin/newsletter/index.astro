@@ -1,0 +1,256 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { LIMITS } from '../../../lib/newsletter-template';
+---
+<AdminLayout title="Newsletter" active="newsletter">
+  <div class="admin-head">
+    <h1>Newsletter</h1>
+    <p class="muted" style="margin:0">An <strong data-count>…</strong> Abonnenten</p>
+  </div>
+
+  <div class="composer">
+    <form class="admin-form" novalidate data-composer>
+      <div class="field">
+        <label for="from-article">Aus Artikel übernehmen (optional)</label>
+        <select id="from-article" data-from-article><option value="">– Artikel wählen –</option></select>
+      </div>
+      <div class="field">
+        <label for="subject">Betreff</label>
+        <input id="subject" name="subject" type="text" maxlength={LIMITS.subject} required aria-describedby="subject-error" />
+        <p class="field-error" id="subject-error" data-error-for="subject"></p>
+      </div>
+      <div class="field">
+        <label for="preheader">Vorschautext</label>
+        <input id="preheader" name="preheader" type="text" maxlength={LIMITS.preheader} aria-describedby="preheader-hint preheader-error" />
+        <p class="field-hint" id="preheader-hint">Erscheint im Postfach neben dem Betreff.</p>
+        <p class="field-error" id="preheader-error" data-error-for="preheader"></p>
+      </div>
+      <div class="field">
+        <label for="heading">Überschrift</label>
+        <input id="heading" name="heading" type="text" maxlength={LIMITS.heading} required aria-describedby="heading-error" />
+        <p class="field-error" id="heading-error" data-error-for="heading"></p>
+      </div>
+      <div class="field">
+        <label for="body">Text</label>
+        <textarea id="body" name="body" required aria-describedby="body-hint body-error"></textarea>
+        <p class="field-hint" id="body-hint">Absätze mit einer Leerzeile trennen.</p>
+        <p class="field-error" id="body-error" data-error-for="body"></p>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="buttonLabel">Button-Text (optional)</label>
+          <input id="buttonLabel" name="buttonLabel" type="text" maxlength={LIMITS.buttonLabel} placeholder="z. B. Zum Shop" aria-describedby="buttonLabel-error" />
+          <p class="field-error" id="buttonLabel-error" data-error-for="buttonLabel"></p>
+        </div>
+        <div class="field">
+          <label for="buttonUrl">Button-Link</label>
+          <input id="buttonUrl" name="buttonUrl" type="url" placeholder="https://…" aria-describedby="buttonUrl-error" />
+          <p class="field-error" id="buttonUrl-error" data-error-for="buttonUrl"></p>
+        </div>
+      </div>
+      <div class="send-bar">
+        <button class="btn btn--ghost" type="button" data-test>Testmail an mich</button>
+        <button class="btn" type="submit" data-send>An alle senden</button>
+        <button class="link-button" type="button" data-reset>Entwurf verwerfen</button>
+      </div>
+      <p class="form-status" role="status" aria-live="polite"></p>
+      <p class="field-hint">Der Entwurf wird automatisch in diesem Browser gespeichert.</p>
+    </form>
+
+    <div class="preview">
+      <h2>Vorschau</h2>
+      <iframe title="Vorschau der E-Mail" data-preview sandbox=""></iframe>
+    </div>
+  </div>
+
+  <section class="history" aria-labelledby="hist-title">
+    <h2 id="hist-title">Bisher verschickt</h2>
+    <div data-history><p class="muted">Wird geladen …</p></div>
+  </section>
+
+  <dialog class="confirm" data-send-dialog aria-labelledby="send-title">
+    <form method="dialog">
+      <h2 id="send-title">Newsletter jetzt verschicken?</h2>
+      <p>„<strong data-confirm-subject></strong>“ geht an <strong data-confirm-count></strong> Abonnenten. Ein verschickter Newsletter lässt sich nicht zurückholen.</p>
+      <p class="warning" data-confirm-limit hidden></p>
+      <div class="buy-row">
+        <button class="btn btn--ghost" value="cancel">Abbrechen</button>
+        <button class="btn" value="send">Jetzt verschicken</button>
+      </div>
+    </form>
+  </dialog>
+</AdminLayout>
+
+<script>
+  import { getNewsletterOverview, listAllNews, requireAdmin, sendNewsletter, sendTestNewsletter, AdminApiError, type NewsletterOverview } from '../../../lib/admin';
+  import { renderNewsletterHtml, validateDraft, type NewsletterDraft } from '../../../lib/newsletter-template';
+  import { escapeHtml, formatDate } from '../../../lib/format';
+  import { fieldError, formStatus } from '../../../lib/forms';
+  import { site } from '../../../config/site';
+  import type { NewsItem } from '../../../lib/types';
+
+  const DRAFT_KEY = 'ds-admin-newsletter-draft';
+  const FIELDS = ['subject', 'preheader', 'heading', 'body', 'buttonLabel', 'buttonUrl'] as const;
+  const form = document.querySelector<HTMLFormElement>('[data-composer]')!;
+  const frame = document.querySelector<HTMLIFrameElement>('[data-preview]')!;
+  const dialog = document.querySelector<HTMLDialogElement>('[data-send-dialog]')!;
+  const sendBtn = form.querySelector<HTMLButtonElement>('[data-send]')!;
+  const testBtn = form.querySelector<HTMLButtonElement>('[data-test]')!;
+  const select = form.querySelector<HTMLSelectElement>('[data-from-article]')!;
+  const nf = new Intl.NumberFormat('de-DE');
+  let overview: NewsletterOverview | null = null;
+  let news: NewsItem[] = [];
+  let requestId = crypto.randomUUID();
+
+  const el = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
+  const readDraft = (): NewsletterDraft =>
+    Object.fromEntries(FIELDS.map((f) => [f, el(f).value])) as unknown as NewsletterDraft;
+  const writeDraft = (d: Partial<NewsletterDraft>) => FIELDS.forEach((f) => { if (d[f] !== undefined) el(f).value = d[f]!; });
+
+  /* Vorschau – nutzt exakt dieselbe Vorlage wie der Server */
+  let previewTimer: ReturnType<typeof setTimeout>;
+  function updatePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => {
+      const d = readDraft();
+      frame.srcdoc = renderNewsletterHtml({
+        ...d,
+        subject: d.subject || 'Betreff',
+        heading: d.heading || 'Überschrift',
+        body: d.body || 'Hier erscheint dein Text.',
+      }, 'preview');
+    }, 200);
+  }
+
+  /* Entwurf automatisch sichern */
+  form.addEventListener('input', () => {
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(readDraft())); } catch { /* egal */ }
+    updatePreview();
+  });
+  try { writeDraft(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}')); } catch { /* kein Entwurf */ }
+  updatePreview();
+
+  form.querySelector('[data-reset]')!.addEventListener('click', () => {
+    if (!confirm('Entwurf wirklich verwerfen?')) return;
+    form.reset();
+    localStorage.removeItem(DRAFT_KEY);
+    FIELDS.forEach((f) => fieldError(form, f, null));
+    formStatus(form, null);
+    updatePreview();
+  });
+
+  /* Artikel übernehmen: Überschrift, Text und Link zum Artikel */
+  select.addEventListener('change', () => {
+    const n = news.find((x) => x.id === select.value);
+    if (!n) return;
+    writeDraft({
+      subject: n.title,
+      preheader: n.excerpt,
+      heading: n.title,
+      body: n.body,
+      buttonLabel: 'Ganzen Artikel lesen',
+      buttonUrl: `${site.url}/news/?id=${encodeURIComponent(n.id)}`,
+    });
+    form.dispatchEvent(new Event('input'));
+  });
+
+  function checkFields(): NewsletterDraft | null {
+    const d = readDraft();
+    const errors = validateDraft(d);
+    FIELDS.forEach((f) => fieldError(form, f, errors[f] ?? null));
+    const first = FIELDS.find((f) => errors[f]);
+    if (first) { el(first).focus(); formStatus(form, 'error', 'Bitte die markierten Felder prüfen.'); return null; }
+    formStatus(form, null);
+    return d;
+  }
+  function showServerError(err: unknown) {
+    console.error(err);
+    if (err instanceof AdminApiError && err.fields) Object.entries(err.fields).forEach(([k, v]) => fieldError(form, k, v));
+    formStatus(form, 'error', (err as Error).message);
+  }
+
+  testBtn.addEventListener('click', async () => {
+    const d = checkFields();
+    if (!d) return;
+    testBtn.disabled = true;
+    formStatus(form, 'success', 'Testmail wird verschickt …');
+    try {
+      const to = await sendTestNewsletter(d);
+      formStatus(form, 'success', `Testmail an ${to} verschickt. Schau in dein Postfach.`);
+    } catch (err) {
+      showServerError(err);
+    } finally {
+      testBtn.disabled = false;
+    }
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = checkFields();
+    if (!d) return;
+    const count = overview?.subscribers ?? 0;
+    if (!count) { formStatus(form, 'error', 'Es gibt noch keine Abonnenten.'); return; }
+    dialog.querySelector('[data-confirm-subject]')!.textContent = d.subject;
+    dialog.querySelector('[data-confirm-count]')!.textContent = nf.format(count);
+    const limit = dialog.querySelector<HTMLElement>('[data-confirm-limit]')!;
+    limit.hidden = count <= (overview?.dailyLimit ?? 300);
+    limit.textContent = `Der Gratis-Tarif von Brevo verschickt höchstens ${overview?.dailyLimit ?? 300} E-Mails pro Tag. Die übrigen musst du an den Folgetagen in Brevo nachsenden („Requeue“).`;
+    dialog.returnValue = '';
+    dialog.showModal();
+  });
+
+  dialog.addEventListener('close', async () => {
+    if (dialog.returnValue !== 'send') return;
+    const d = readDraft();
+    sendBtn.disabled = true;
+    testBtn.disabled = true;
+    formStatus(form, 'success', 'Newsletter wird verschickt …');
+    try {
+      await sendNewsletter(d, requestId, overview?.subscribers ?? 0);
+      requestId = crypto.randomUUID();
+      localStorage.removeItem(DRAFT_KEY);
+      form.reset();
+      select.value = '';
+      updatePreview();
+      formStatus(form, 'success', `Verschickt: „${d.subject}“. Die Zustellung kann einige Minuten dauern.`);
+      loadOverview();
+    } catch (err) {
+      showServerError(err);
+    } finally {
+      sendBtn.disabled = false;
+      testBtn.disabled = false;
+    }
+  });
+
+  function loadOverview() {
+    const hist = document.querySelector<HTMLElement>('[data-history]')!;
+    getNewsletterOverview()
+      .then((o) => {
+        overview = o;
+        document.querySelector('[data-count]')!.textContent = nf.format(o.subscribers);
+        sendBtn.textContent = `An alle ${nf.format(o.subscribers)} senden`;
+        hist.innerHTML = !o.campaigns
+          ? '<p class="state state--error">Versandliste konnte nicht geladen werden.</p>'
+          : o.campaigns.length
+            ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th scope="col">Betreff</th><th scope="col">Verschickt am</th><th scope="col">Empfänger</th><th scope="col">Geöffnet</th><th scope="col">Klicks</th></tr></thead><tbody>${
+                o.campaigns.map((c) => `<tr><td>${escapeHtml(c.subject)}</td><td>${c.sentAt ? formatDate(new Date(c.sentAt)) : '–'}</td><td>${c.sent ?? '–'}</td><td>${c.opened ?? '–'}</td><td>${c.clicked ?? '–'}</td></tr>`).join('')
+              }</tbody></table></div>`
+            : '<p class="muted">Noch nichts verschickt.</p>';
+      })
+      .catch((err) => {
+        console.error(err);
+        document.querySelector('[data-count]')!.textContent = '?';
+        hist.innerHTML = `<p class="state state--error">${escapeHtml(err.message)}</p>`;
+      });
+  }
+
+  requireAdmin().then(() => {
+    loadOverview();
+    listAllNews()
+      .then((items) => {
+        news = items.filter((n) => n.published);
+        select.insertAdjacentHTML('beforeend', news.map((n) => `<option value="${escapeHtml(n.id)}">${escapeHtml(n.title)}</option>`).join(''));
+      })
+      .catch((err) => console.warn('[newsletter] Artikel nicht geladen', err));
+  });
+</script>

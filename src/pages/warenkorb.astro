@@ -1,0 +1,123 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Warenkorb" noindex>
+  <section class="section">
+    <div class="wrap">
+      <h1>Warenkorb</h1>
+      <div data-cart-root aria-live="polite" aria-busy="true">
+        <div class="skeleton" aria-label="Warenkorb wird geladen"><span></span><span></span></div>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { getCart, pruneCart, removeFromCart, setQuantity } from '../lib/cart';
+  import { getProductsByIds } from '../lib/data';
+  import { escapeHtml, formatPrice } from '../lib/format';
+  import { productUrl } from '../lib/render';
+  import { productVisual } from '../lib/vessel';
+  import { site } from '../config/site';
+  import type { Product } from '../lib/types';
+
+  const root = document.querySelector<HTMLElement>('[data-cart-root]')!;
+  const MAX = site.shop.maxQuantity;
+  let products = new Map<string, Product>();
+  let handlingClick = false;
+  let removedNotice = '';
+
+  function render() {
+    const lines = getCart().filter((l) => products.has(l.productId));
+    if (!lines.length) {
+      root.innerHTML = `${removedNotice}<p class="lead">Dein Warenkorb ist leer.</p>
+        <p><a class="btn" href="/shop/">Zum Shop</a></p>`;
+      return;
+    }
+    const total = lines.reduce((s, l) => s + products.get(l.productId)!.price * l.qty, 0);
+    const count = lines.reduce((s, l) => s + l.qty, 0);
+
+    root.innerHTML = `${removedNotice}<div class="cart">
+      <ul class="cart-lines">${lines.map((l) => {
+        const p = products.get(l.productId)!;
+        return `<li class="cart-line" data-id="${escapeHtml(p.id)}">
+          <a class="stage" href="${productUrl(p.id)}" tabindex="-1" aria-hidden="true">${productVisual(p)}</a>
+          <div>
+            <h3><a href="${productUrl(p.id)}">${escapeHtml(p.name)}</a></h3>
+            <p class="unit">${formatPrice(p.price)} pro Stück</p>
+            <div class="line-actions">
+              <div class="qty" role="group" aria-label="Menge ${escapeHtml(p.name)}">
+                <button type="button" data-act="dec" aria-label="Menge verringern" ${l.qty <= 1 ? 'disabled' : ''}>−</button>
+                <output>${l.qty}</output>
+                <button type="button" data-act="inc" aria-label="Menge erhöhen" ${l.qty >= MAX ? 'disabled' : ''}>+</button>
+              </div>
+              <button type="button" class="link-button" data-act="remove">Entfernen</button>
+            </div>
+          </div>
+          <p class="line-total">${formatPrice(p.price * l.qty)}</p>
+        </li>`;
+      }).join('')}</ul>
+      <aside class="summary" aria-labelledby="summary-title">
+        <h2 id="summary-title">Übersicht</h2>
+        <dl>
+          <dt>Artikel</dt><dd>${count}</dd>
+          <dt class="total">Zwischensumme</dt><dd class="total">${formatPrice(total)}</dd>
+        </dl>
+        <button class="btn btn--block" type="button" data-checkout>Zur Kasse</button>
+        <div class="checkout-note" data-checkout-note hidden role="status">
+          <p>Die Online-Bezahlung ist noch nicht freigeschaltet. Dein Warenkorb bleibt gespeichert. Bis dahin kannst du per E-Mail an <a href="mailto:${escapeHtml(site.contact.email)}">${escapeHtml(site.contact.email)}</a> bestellen.</p>
+        </div>
+        <p class="note">${escapeHtml(site.shop.priceNote)}</p>
+      </aside>
+    </div>`;
+  }
+
+  // Ein Klick-Handler für alle Zeilen (Event-Delegation)
+  root.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-checkout]')) {
+      root.querySelector<HTMLElement>('[data-checkout-note]')!.hidden = false;
+      return;
+    }
+    const btn = target.closest<HTMLButtonElement>('[data-act]');
+    const id = btn?.closest<HTMLElement>('[data-id]')?.dataset.id;
+    if (!btn || !id) return;
+    const qty = getCart().find((l) => l.productId === id)?.qty ?? 0;
+    handlingClick = true; // eigene Änderung: unten nicht doppelt neu zeichnen
+    if (btn.dataset.act === 'inc') setQuantity(id, qty + 1);
+    if (btn.dataset.act === 'dec') setQuantity(id, qty - 1);
+    if (btn.dataset.act === 'remove') removeFromCart(id);
+    handlingClick = false;
+    // Fokus nach dem Neuzeichnen wiederherstellen (Tastaturbedienung)
+    const act = btn.dataset.act;
+    render();
+    root.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] [data-act="${act}"]:not([disabled])`)?.focus();
+  });
+
+  async function load() {
+    const ids = getCart().map((l) => l.productId);
+    products = ids.length ? await getProductsByIds(ids) : new Map();
+    const missing = ids.filter((id) => !products.has(id)).length;
+    if (missing) {
+      pruneCart(new Set(products.keys()));
+      removedNotice = `<p class="state">${missing === 1 ? 'Ein Artikel ist' : `${missing} Artikel sind`} nicht mehr verfügbar und wurde${missing === 1 ? '' : 'n'} aus dem Warenkorb entfernt.</p>`;
+    }
+    render();
+  }
+
+  load()
+    .catch((err) => {
+      console.error(err);
+      root.innerHTML = '<p class="state state--error">Der Warenkorb konnte nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.</p>';
+    })
+    .finally(() => root.setAttribute('aria-busy', 'false'));
+
+  // Warenkorb wurde nach dem Anmelden mit dem Konto zusammengeführt → neu laden
+  let reloadTimer: ReturnType<typeof setTimeout>;
+  window.addEventListener('cart:change', () => {
+    if (handlingClick) return;
+    const unknown = getCart().some((l) => !products.has(l.productId));
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => (unknown ? load() : render()), 50);
+  });
+</script>
